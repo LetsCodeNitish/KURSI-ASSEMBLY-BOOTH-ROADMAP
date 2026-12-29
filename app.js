@@ -11,12 +11,23 @@
   const STORAGE_WEBHOOK = "kursi266_sheet_webhook_v1";
   const STORAGE_2022 = "kursi266_data2022_v1";
   const STORAGE_LAST_VISITED = "kursi266_last_visited_v1";
+  const STORAGE_DAY_STARTED = "kursi266_day_started_v1";
 
   let visits = loadJson(STORAGE_VISITS, {}); // { [pcNo]: { status, updatedAt, contacts:[], remarks:[] } }
   let data2022 = loadJson(STORAGE_2022, {}); // { [pcNo]: { totalVoters, winner, margin, bjp, sp, bsp, source } }
   const DEFAULT_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbydbrJbGezAZPsTXIuKxzF4-wMKiISp8xK_SHYGaT1NJFNTu3Th0vSEn5ZA_KTamp389Q/exec";
   let webhookUrl = localStorage.getItem(STORAGE_WEBHOOK) || DEFAULT_WEBHOOK_URL;
   let lastVisitedToday = loadJson(STORAGE_LAST_VISITED, null); // { date, pcNo, pcName, lat, lng, at }
+  let dayStartedDate = localStorage.getItem(STORAGE_DAY_STARTED) || "";
+
+  function isDayStartedToday() {
+    return dayStartedDate === todayDateKey();
+  }
+  function updateStartVisitButton() {
+    const btn = document.getElementById("btnNextClosest");
+    if (!btn) return;
+    btn.innerHTML = isDayStartedToday() ? "&#x279C; Next Visit" : "&#x25B6; Start Visiting";
+  }
 
   function todayDateKey() {
     const d = new Date();
@@ -293,6 +304,19 @@
 
   function renderList() {
     const list = getFilteredStations();
+    const visibleSet = new Set(list.map((s) => s.pcNo));
+    // Highlight/show only matching stations on the map when searching Block/Panchayat!
+    if (map) {
+      STATIONS.forEach((st) => {
+        const m = markers[st.pcNo];
+        if (!m) return;
+        const match = visibleSet.has(st.pcNo);
+        m.setStyle({
+          fillOpacity: match ? 0.94 : 0.14,
+          opacity: match ? 1 : 0.18,
+        });
+      });
+    }
     document.getElementById("listCount").textContent = `Showing ${list.length} of ${STATIONS.length} polling stations`;
     const container = document.getElementById("stationList");
     container.innerHTML = list
@@ -375,6 +399,18 @@
     const d = distFromOrigin(st).toFixed(2);
 
     if (activeTab === "overview") {
+      const ssr = st.ssr2027;
+      const ssrHtml = ssr
+        ? `<div class="info-box">
+             <h4>SSR 2027 Draft Demographics</h4>
+             <div class="info-grid">
+               <div class="stat-mini"><div class="v">${ssr.electors.toLocaleString()}</div><div class="l">Draft Electors</div></div>
+               <div class="stat-mini"><div class="v">${ssr.womenPer1000}</div><div class="l">Women / 1,000 Men</div></div>
+               <div class="stat-mini"><div class="v">${ssr.youthPct}%</div><div class="l">Youth Share (18–29)</div></div>
+               <div class="stat-mini"><div class="v">${ssr.seniorPct}%</div><div class="l">Senior Share (60+)</div></div>
+             </div>
+           </div>`
+        : "";
       body.innerHTML = `
         <div class="info-box">
           <h4>Polling Station Snapshot</h4>
@@ -385,6 +421,7 @@
             <div class="stat-mini"><div class="v">${st.history2024 ? st.history2024.totalPolled.toLocaleString() : "—"}</div><div class="l">2024 Total Polled</div></div>
           </div>
         </div>
+        ${ssrHtml}
         <div class="info-box">
           <h4>Booths Inside This Polling Station (${st.boothCount})</h4>
           ${st.booths
@@ -404,16 +441,33 @@
       const h22Html = h22
         ? h22.booths
           ? `<div class="info-box">
-              <h4>2022 Vidhan Sabha (${h22.boothCount2022} Matched Booth${h22.boothCount2022 > 1 ? "s" : ""})</h4>
+              <h4>2022 Vidhan Sabha (${h22.boothCount2022} Booth${h22.boothCount2022 > 1 ? "s" : ""}${h22.electors ? ` • ${h22.electors.toLocaleString()} Electors` : ""})</h4>
               <div class="info-grid" style="margin-bottom:8px;">
-                <div class="stat-mini"><div class="v">${esc(h22.winner || "—")}</div><div class="l">2022 Leader</div></div>
-                <div class="stat-mini"><div class="v">${Object.entries(h22.partyWins || {}).map(([p,c]) => `${p}:${c}`).join(" · ")}</div><div class="l">Booth Wins</div></div>
+                <div class="stat-mini" style="border-left:3px solid #16a34a;">
+                  <div class="v" style="font-size:13.5px;">${esc(h22.winnerParty || h22.winner || "—")}: ${Number(h22.winnerVotes || 0).toLocaleString()}</div>
+                  <div class="l">Winner &bull; ${esc(h22.winnerName || "")}</div>
+                </div>
+                <div class="stat-mini" style="border-left:3px solid #d9731a;">
+                  <div class="v" style="font-size:13.5px;">${esc(h22.runnerUpParty || "—")}: ${Number(h22.runnerUpVotes || 0).toLocaleString()}</div>
+                  <div class="l">Runner-Up &bull; ${esc(h22.runnerUpName || "")}</div>
+                </div>
               </div>
+              <div style="font-size:11.5px;color:#14283c;font-weight:700;margin-bottom:6px;">
+                Margin: ${(h22.winnerMargin !== undefined ? `+${Number(h22.winnerMargin).toLocaleString()}` : "—")} &bull; Booth Wins: ${Object.entries(h22.partyWins || {}).map(([p,c]) => `${p}: ${c}`).join(" · ")}
+              </div>
+              ${h22.bjp !== undefined ? `
+                ${barRow("BJP (Sakendra Pratap)", h22.bjp, (h22.bjp + h22.sp + h22.bsp + (h22.aimim || 0) + (h22.inc || 0) + (h22.oth || 0)) || 1, "#d9731a")}
+                ${barRow("SP (Rakesh Verma)", h22.sp, (h22.bjp + h22.sp + h22.bsp + (h22.aimim || 0) + (h22.inc || 0) + (h22.oth || 0)) || 1, "#b83227")}
+                ${barRow("BSP (Meeta Gautam)", h22.bsp, (h22.bjp + h22.sp + h22.bsp + (h22.aimim || 0) + (h22.inc || 0) + (h22.oth || 0)) || 1, "#2563a6")}
+                <div style="font-size:11px;color:#5a6b7c;margin:4px 0 8px 0;">
+                  Turnout: <strong>${(h22.turnout || 0).toLocaleString()}</strong> (${h22.turnoutPct || 0}%) &bull; NOTA: ${h22.nota || 0} &bull; AIMIM: ${h22.aimim || 0} &bull; INC: ${h22.inc || 0}
+                </div>
+              ` : ""}
               ${h22.booths
                 .map(
                   (b) => `<div class="booth-item" style="border-left-color:${b.winnerParty === "BJP" ? "#d9731a" : b.winnerParty === "SP" ? "#b83227" : b.winnerParty === "BSP" ? "#2563a6" : "#64748b"};">
-                    <strong>2022 PS ${b.boothNo}</strong> &mdash; <span class="pill ${b.winnerParty === "BJP" ? "pill-saffron" : b.winnerParty === "SP" ? "pill-red" : "pill-navy"}">${esc(b.winnerParty)} (${esc(b.marginLabel)})</span><br/>
-                    <span style="color:#5a6b7c;font-size:11.5px;">${esc(b.school)} &bull; ${Number(b.winnerVotes || 0).toLocaleString()} votes</span>
+                    <strong>2022 PS ${b.boothNo}</strong> &mdash; <span class="pill ${b.winnerParty === "BJP" ? "pill-saffron" : b.winnerParty === "SP" ? "pill-red" : "pill-navy"}">${esc(b.winnerParty)} ${Number(b.winnerVotes || 0).toLocaleString()}</span> <span style="font-size:11px;color:#5a6b7c;">vs</span> <span class="pill">${esc(b.runnerUpParty || "—")} ${Number(b.runnerUpVotes || 0).toLocaleString()}</span> <span style="font-size:11px;font-weight:700;color:#14283c;">(${esc(b.marginLabel)})</span><br/>
+                    <span style="color:#5a6b7c;font-size:11.2px;">${esc(b.school)}${b.electors ? ` &bull; ${b.electors} electors` : ""}</span>
                   </div>`
                 )
                 .join("")}
@@ -727,19 +781,19 @@
     }
   }
 
-  // ONLY RED (not_visited) stations appear for Next Closest / Visit Next Polling Station
+  // Any NON-GREEN station (not_visited or visiting) can be picked when starting/continuing
   function findNextClosest() {
-    const redOnly = STATIONS.filter((st) => getStatus(st.pcNo) === "not_visited");
-    if (!redOnly.length) return null;
-    redOnly.sort((a, b) => distFromOrigin(a) - distFromOrigin(b));
-    return redOnly[0];
+    const notGreen = STATIONS.filter((st) => getStatus(st.pcNo) !== "visited");
+    if (!notGreen.length) return null;
+    notGreen.sort((a, b) => distFromOrigin(a) - distFromOrigin(b));
+    return notGreen[0];
   }
 
   function findNextClosestFrom(excludePcNo) {
-    const redOnly = STATIONS.filter((st) => st.pcNo !== excludePcNo && getStatus(st.pcNo) === "not_visited");
-    if (!redOnly.length) return null;
-    redOnly.sort((a, b) => distFromOrigin(a) - distFromOrigin(b));
-    return redOnly[0];
+    const notGreen = STATIONS.filter((st) => st.pcNo !== excludePcNo && getStatus(st.pcNo) !== "visited");
+    if (!notGreen.length) return null;
+    notGreen.sort((a, b) => distFromOrigin(a) - distFromOrigin(b));
+    return notGreen[0];
   }
 
   function updateFloatingNext() {
@@ -985,8 +1039,17 @@
       document.getElementById(id).addEventListener("change", renderList);
     });
     document.getElementById("btnNextClosest").addEventListener("click", () => {
+      const firstClickToday = !isDayStartedToday();
       const next = findNextClosest();
-      if (next && next.pcNo) openStation(next.pcNo, true);
+      if (!next || !next.pcNo) return toast("All 298 polling stations are Visited (Green)!");
+      if (firstClickToday) {
+        dayStartedDate = todayDateKey();
+        localStorage.setItem(STORAGE_DAY_STARTED, dayStartedDate);
+        updateStartVisitButton();
+        setStatus(next.pcNo, "visiting", false);
+      }
+      openStation(next.pcNo, true, "overview");
+      toast(firstClickToday ? `Started day! Heading to PS #${next.pcNo}` : `Next non-Green station: PS #${next.pcNo}`);
     });
     document.getElementById("btnLocateMe").addEventListener("click", toggleGps);
     document.getElementById("btnCloseDrawer").addEventListener("click", closeDrawer);
@@ -1128,18 +1191,23 @@
   // -------------------- BOOT --------------------
   initMap();
   bindEvents();
+  updateStartVisitButton();
   updateKpis();
   renderList();
   updateFloatingNext();
 
-  // Auto-reset daily routing origin back to Candidate House at 12:00 AM if app stays open
+  // Auto-reset daily routing origin & Start Visiting button back to Candidate House at 12:00 AM
+  // (ALL Green Visited stations stay Green permanently!)
   let bootDateKey = todayDateKey();
   setInterval(() => {
     const nowKey = todayDateKey();
     if (nowKey !== bootDateKey) {
       bootDateKey = nowKey;
       lastVisitedToday = null;
+      dayStartedDate = "";
       localStorage.removeItem(STORAGE_LAST_VISITED);
+      localStorage.removeItem(STORAGE_DAY_STARTED);
+      updateStartVisitButton();
       updateKpis();
       renderList();
       updateFloatingNext();
