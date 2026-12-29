@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>266 – Kursi Booth Roadmap Dashboard</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <button id="btnMenu" class="hamburger-btn" aria-label="Open menu" title="Menu">&#9776;</button>
+      <div class="brand-badge">AC-266</div>
+      <div>
+        <h1>Kursi Booth Roadmap</h1>
+        <p class="subtitle">298 Polling Stations &bull; 497 Booths &bull; Barabanki, UP</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="btnNextClosest" class="btn btn-saffron" title="Find closest unvisited polling station">
+        &#x279C; Next Closest
+      </button>
+      <button id="btnLocateMe" class="btn btn-outline" title="Track live GPS location">
+        &#x1F4CD; Live GPS
+      </button>
+      <a class="btn btn-outline" style="text-decoration:none;display:inline-flex;align-items:center;" href="https://docs.google.com/spreadsheets/d/1t7a2_FF85ItBVhhB5wjoezAKRKAvKmKG4UYVdTBVzi0/edit?gid=0#gid=0" target="_blank" rel="noopener">
+        &#x1F4CA; Google Sheet &#x2197;
+      </a>
+      <button id="btnSyncModal" class="btn btn-outline" title="Connect Google Sheet write sync & export CSV">
+        &#x2601; Sync
+      </button>
+    </div>
+  </header>
+
+  <!-- Hamburger Slide-Out Menu -->
+  <div class="menu-backdrop" id="menuBackdrop" hidden></div>
+  <nav class="side-menu" id="sideMenu" aria-hidden="true">
+    <div class="menu-head">
+      <div>
+        <div class="menu-kicker">AC-266 Kursi &bull; Barabanki</div>
+        <h3>Roadmap Menu</h3>
+      </div>
+      <button class="icon-btn" id="btnCloseMenu" aria-label="Close menu">&times;</button>
+    </div>
+    <div class="menu-stats">
+      <div><strong id="mVisited">0</strong><span>Visited</span></div>
+      <div><strong id="mVisiting">0</strong><span>Visiting</span></div>
+      <div><strong id="mRemaining">298</strong><span>Left</span></div>
+    </div>
+    <div class="menu-links">
+      <button class="menu-item" id="mGoMap">&#x1F5FA; Interactive Roadmap</button>
+      <button class="menu-item" id="mGoList">&#x1F4CB; All 298 Polling Stations</button>
+      <button class="menu-item" id="mNextClosest">&#x279C; Visit Next Closest Station</button>
+      <button class="menu-item" id="mToggleGps">&#x1F4CD; Toggle Live GPS Tracking</button>
+      <hr class="menu-sep" />
+      <div class="menu-sec-lbl">Google Sheet &amp; Data</div>
+      <a class="menu-item" href="https://docs.google.com/spreadsheets/d/1t7a2_FF85ItBVhhB5wjoezAKRKAvKmKG4UYVdTBVzi0/edit?gid=0#gid=0" target="_blank" rel="noopener">
+        &#x1F4CA; Kursi Booth Visit Sheet &#x2197;
+      </a>
+      <button class="menu-item" id="mOpenSync">&#x2601; Sheet Write Sync Setup</button>
+      <button class="menu-item" id="mExportCsv">&#x2B07; Download Sheet-Ready CSV</button>
+      <button class="menu-item" id="mImport2022">&#x2B06; Import 2022 Booth Data (487)</button>
+      <hr class="menu-sep" />
+      <div class="menu-sec-lbl">Start Point &amp; Reference</div>
+      <a class="menu-item" href="https://www.google.com/maps/place//@27.1703087,81.2197851,17.96z" target="_blank" rel="noopener">
+        &#x2B50; Daily Start Location &#x2197;
+      </a>
+      <button class="menu-item" id="mResetFilters">&#x21BA; Reset Filters &amp; Show All</button>
+      <button class="menu-item" id="mResetAllRed" style="color:#b91c1c;">&#x1F5D1; Reset All Visits to Red &amp; Clear Sheet</button>
+    </div>
+    <div class="menu-foot">
+      Columns: <strong>Block, Gram Panchayat, Address, Booth No., Responsible Person, Phone, Remarks</strong>
+    </div>
+  </nav>
+
+  <section class="kpi-strip">
+    <div class="kpi-card">
+      <span class="kpi-val" id="kpiTotalPcs">298</span>
+      <span class="kpi-lbl">Polling Stations</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-val" id="kpiTotalBooths">497</span>
+      <span class="kpi-lbl">Total Booths</span>
+    </div>
+    <div class="kpi-card kpi-green">
+      <span class="kpi-val" id="kpiVisited">0</span>
+      <span class="kpi-lbl">Visited (Green)</span>
+    </div>
+    <div class="kpi-card kpi-yellow">
+      <span class="kpi-val" id="kpiVisiting">0</span>
+      <span class="kpi-lbl">Visiting (Yellow)</span>
+    </div>
+    <div class="kpi-card kpi-red">
+      <span class="kpi-val" id="kpiRemaining">298</span>
+      <span class="kpi-lbl">Not Visited (Red)</span>
+    </div>
+    <div class="kpi-progress">
+      <div class="progress-head">
+        <span>Field Coverage</span>
+        <strong id="kpiPct">0%</strong>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressBar" style="width: 0%"></div>
+      </div>
+      <div class="origin-line" id="originLabel">Start: Fixed Base (27.1703, 81.2198)</div>
+    </div>
+  </section>
+
+  <!-- Mobile view switcher -->
+  <nav class="mobile-tabs" aria-label="View switch">
+    <button class="mtab active" data-view="map">Map View</button>
+    <button class="mtab" data-view="list">Stations List</button>
+  </nav>
+
+  <main class="workspace" id="workspace" data-mobile-view="map">
+    <!-- Sidebar / Stations List -->
+    <aside class="sidebar">
+      <div class="filters">
+        <input id="searchInput" type="search" placeholder="Search PS #, Booth #, Village, GP..." autocomplete="off" />
+        <div class="filter-row">
+          <select id="filterBlock">
+            <option value="ALL">All Blocks / ULBs</option>
+            <option value="Nindura">Nindura</option>
+            <option value="Fatehpur">Fatehpur Rural</option>
+            <option value="Suratganj">Suratganj</option>
+            <option value="Fatehpur NP">Fatehpur NP</option>
+            <option value="Belhara NP">Belhara NP</option>
+          </select>
+          <select id="filterStatus">
+            <option value="ALL">All Statuses</option>
+            <option value="not_visited">Not Visited (Red)</option>
+            <option value="visiting">Visiting (Yellow)</option>
+            <option value="visited">Visited (Green)</option>
+          </select>
+        </div>
+        <div class="filter-row">
+          <select id="filterTier">
+            <option value="ALL">All 2024 Tiers</option>
+            <option value="Battleground">Battleground (Pivot)</option>
+            <option value="Deep Deficit">Deep Deficit</option>
+            <option value="Mod Deficit">Mod Deficit</option>
+            <option value="BJP Lead">BJP Lead</option>
+            <option value="Stronghold">Stronghold</option>
+          </select>
+          <select id="sortBy">
+            <option value="distance">Sort: Closest First</option>
+            <option value="pc">Sort: PS Number</option>
+            <option value="deficit">Sort: Worst 2024 Gap</option>
+          </select>
+        </div>
+        <div class="list-count" id="listCount">Showing 298 polling stations</div>
+      </div>
+      <div class="station-list" id="stationList"></div>
+    </aside>
+
+    <!-- Map Section -->
+    <section class="map-panel">
+      <div id="map"></div>
+      <div class="map-legend">
+        <span><i class="dot dot-start"></i> Start Point</span>
+        <span><i class="dot dot-gps"></i> You (GPS)</span>
+        <span><i class="dot dot-red"></i> Not Visited</span>
+        <span><i class="dot dot-yellow"></i> Visiting</span>
+        <span><i class="dot dot-green"></i> Visited</span>
+      </div>
+      <div class="floating-next" id="floatingNext" hidden></div>
+    </section>
+  </main>
+
+  <!-- Polling Station Detail & Visit Drawer -->
+  <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+  <aside class="drawer" id="stationDrawer" aria-hidden="true">
+    <div class="drawer-head">
+      <div style="min-width:0;">
+        <div class="drawer-kicker-row">
+          <span class="ps-pill-big" id="dPsBadge">PS #1</span>
+          <span class="booth-pill-big" id="dBoothsBadge">Booths: 1, 2</span>
+          <span id="dBlockBadge" style="font-size:11px;color:#cbd5e1;font-weight:700;">Suratganj</span>
+        </div>
+        <h2 id="dTitle">Polling Station Name</h2>
+        <div class="drawer-sub" id="dSub">GP &bull; Address</div>
+      </div>
+      <button class="icon-btn" id="btnCloseDrawer" aria-label="Close">&times;</button>
+    </div>
+
+    <div class="status-bar">
+      <button id="btnMarkVisiting" class="sbtn sbtn-yellow">Start Visiting</button>
+      <button id="btnMarkVisited" class="sbtn sbtn-green">&#x2713; Mark Visited</button>
+      <button id="btnMarkNotVisited" class="sbtn sbtn-red">Mark Not Visited</button>
+      <a id="btnGoogleMaps" class="sbtn sbtn-maps" target="_blank" rel="noopener">Google Maps &#x2197;</a>
+    </div>
+
+    <div class="drawer-tabs">
+      <button class="dtab active" data-tab="overview">Booths &amp; Map</button>
+      <button class="dtab" data-tab="history">2022 &amp; 2024</button>
+      <button class="dtab" data-tab="strategy">How to Win</button>
+      <button class="dtab" data-tab="social">Social</button>
+      <button class="dtab" data-tab="visit">Contacts &amp; Notes</button>
+    </div>
+
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+
+  <!-- Google Sheets Sync Modal -->
+  <div class="modal-backdrop" id="syncModal" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Google Sheets Live Sync &amp; Links</h3>
+        <button class="icon-btn" data-close="syncModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="help">
+          Your published view link is linked directly below (read-only). To <strong>write/save rows live</strong> into that Google Sheet, open the Sheet &rarr; <strong>Extensions &rarr; Apps Script</strong>, paste <code>google_sheets_sync.gs</code>, deploy as a Web App, and paste its <code>.../exec</code> URL below.
+        </p>
+        <a class="btn btn-outline-dark" style="text-align:center;text-decoration:none;" href="https://docs.google.com/spreadsheets/d/1t7a2_FF85ItBVhhB5wjoezAKRKAvKmKG4UYVdTBVzi0/edit?gid=0#gid=0" target="_blank" rel="noopener">
+          &#x1F4CA; Kursi Booth Visit Sheet &#x2197;
+        </a>
+        <label class="field-lbl">Google Apps Script Web App URL (for live writing)</label>
+        <input id="sheetWebhookUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+        <div class="modal-actions">
+          <button id="btnSaveWebhook" class="btn btn-navy">Save URL</button>
+          <button id="btnPushAllSheet" class="btn btn-saffron">Sync All Visits Now</button>
+          <button id="btnExportCsv" class="btn btn-outline-dark">Download Sheet CSV</button>
+        </div>
+        <div class="help" style="font-size:11px;">
+          <strong>Sheet Columns:</strong> Block, Gram Panchayat, Address of Polling Station, Booth Number, Responsible Person Details, Phone Number, Remarks, PS No, Status, Updated At, Lat, Lng
+        </div>
+        <div id="syncStatusMsg" class="status-msg"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2022 Data Import Modal -->
+  <div class="modal-backdrop" id="importModal" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Import 2022 Booth Data (487 Booths)</h3>
+        <button class="icon-btn" data-close="importModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="help">
+          <code>electiontruth.in/up/kursi</code> blocked automated fetching (HTTP 403), so no 2022 booth numbers are fabricated here.
+          Upload the exported 487-booth CSV/JSON (columns: <code>pc_no, winner, bjp, sp, bsp, total_voters, margin</code>) to merge instantly into every Polling Station.
+        </p>
+        <input id="fileImport2022" type="file" accept=".csv,.json" />
+        <div class="modal-actions">
+          <button id="btnClear2022" class="btn btn-outline-dark">Clear Imported 2022 Data</button>
+        </div>
+        <div id="importStatusMsg" class="status-msg"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="data/polling_stations.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
